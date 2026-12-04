@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import {
   addTodoItem,
+  filterTodoItems,
   getTodoStats,
   loadTodoItems,
   toggleTodoItem,
@@ -17,8 +18,13 @@ function readFixtureFromUrl(): string | null {
 const activeFixture = readFixtureFromUrl();
 const items = ref(loadTodoItems(activeFixture));
 const draftTitle = ref('');
+const onlyPending = ref(false);
 
 const stats = computed(() => getTodoStats(items.value));
+const visibleItems = computed(() => filterTodoItems(items.value, onlyPending.value));
+const emptyMessage = computed(() =>
+  onlyPending.value ? '没有未完成的待办' : '暂无待办事项',
+);
 
 function handleAdd(): void {
   const trimmed = draftTitle.value.trim();
@@ -64,9 +70,22 @@ function handleToggle(id: string): void {
         </button>
       </form>
 
-      <ul v-if="items.length > 0" class="todo-list" data-testid="todo-list">
+      <div class="toolbar">
+        <label class="filter-toggle">
+          <input
+            v-model="onlyPending"
+            class="filter-checkbox"
+            type="checkbox"
+            role="switch"
+            data-testid="only-pending-toggle"
+          >
+          <span>只看未完成</span>
+        </label>
+      </div>
+
+      <ul v-if="visibleItems.length > 0" class="todo-list" data-testid="todo-list">
         <li
-          v-for="item in items"
+          v-for="item in visibleItems"
           :key="item.id"
           class="todo-row"
           :class="{ 'is-done': item.completed }"
@@ -88,7 +107,45 @@ function handleToggle(id: string): void {
         </li>
       </ul>
 
-      <p v-else class="empty-state" data-testid="empty-state">暂无待办事项</p>
+      <p v-else class="empty-state" role="status" data-testid="empty-state">{{ emptyMessage }}</p>
     </section>
   </main>
 </template>
+
+<style scoped>
+.toolbar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.filter-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: #fbfcfe;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+}
+
+.filter-toggle:has(.filter-checkbox:checked) {
+  border-color: var(--accent);
+  background: var(--pending-bg);
+  color: var(--pending-text);
+}
+
+.filter-checkbox {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+</style>
