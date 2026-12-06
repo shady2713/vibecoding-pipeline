@@ -1,6 +1,6 @@
 # Vibecoding Pipeline Engineering Guide
 
-Authoritative project rules (keep under 150 lines; follow add-one-remove-one during retros).
+Authoritative project rules (keep under 150 lines; follow add-one-remove-one during retros and cite `(source: PR/Issue #N)` on every retro-added rule).
 
 ## Repository Map
 
@@ -24,6 +24,7 @@ Authoritative project rules (keep under 150 lines; follow add-one-remove-one dur
    - `pnpm run quality:gates` (typecheck, lint, deadcode, unit tests, pipeline tests, build)
    - `pnpm run e2e:all` (Playwright Web UI tests with clean console/network monitor)
    - Final `git diff` clean-up pass (re-run gates if modified).
+6. **Baseline Evidence Capture**: Always place `captureEvidence(page, '<CASE_ID>')` inside a `finally` block in `tests/e2e/specs/issue-*.spec.ts` so baseline runs still save before-change PNG screenshots when new-feature assertions fail on `main` (source: PR #2).
 
 ## Pipeline Skill Routing
 
