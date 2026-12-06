@@ -33,3 +33,7 @@ export function getTodoStats(items: readonly TodoItem[]): TodoStats {
     done,
   };
 }
+
+export function filterTodoItems(items: readonly TodoItem[], onlyPending: boolean): TodoItem[] {
+  return onlyPending ? items.filter((item) => !item.completed) : [...items];
+}
