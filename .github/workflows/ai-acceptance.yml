@@ -3,8 +3,9 @@ name: AI Acceptance
 permissions: {}
 
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened]
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
   workflow_dispatch:
     inputs:
       pr_number:
@@ -13,7 +14,7 @@ on:
         type: number
 
 concurrency:
-  group: ai-acceptance-${{ github.event.pull_request.number || github.event.inputs.pr_number }}
+  group: ai-acceptance-${{ github.event.workflow_run.head_branch || github.event.inputs.pr_number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -36,12 +37,40 @@ jobs:
         id: guard
         uses: actions/github-script@v7
         env:
-          INPUT_PR_NUMBER: ${{ github.event.pull_request.number || github.event.inputs.pr_number }}
+          INPUT_PR_NUMBER: ${{ github.event.inputs.pr_number }}
         with:
           script: |
             const { owner, repo } = context.repo;
-            const prNumber = Number(process.env.INPUT_PR_NUMBER);
+            let prNumber = Number(process.env.INPUT_PR_NUMBER || 0);
+
+            if (context.eventName === 'workflow_run') {
+              const wr = context.payload.workflow_run;
+              if (!wr || wr.event !== 'pull_request') {
+                core.info(`Skipping workflow_run for non-PR event: ${wr?.event}`);
+                core.setOutput('eligible', 'false');
+                return;
+              }
+              if (wr.head_repository?.full_name !== `${owner}/${repo}`) {
+                core.info(`Skipping external fork workflow_run from ${wr.head_repository?.full_name}`);
+                core.setOutput('eligible', 'false');
+                return;
+              }
+              prNumber = Number(wr.pull_requests?.[0]?.number || 0);
+              if (!prNumber && wr.head_branch) {
+                const { data: openPrs } = await github.rest.pulls.list({
+                  owner,
+                  repo,
+                  head: `${owner}:${wr.head_branch}`,
+                  state: 'open',
+                  per_page: 10,
+                });
+                const matched = openPrs.find((p) => p.head?.sha === wr.head_sha) || openPrs[0];
+                prNumber = Number(matched?.number || 0);
+              }
+            }
+
             if (!Number.isInteger(prNumber) || prNumber <= 0) {
+              core.info('No eligible PR number resolved; skipping.');
               core.setOutput('eligible', 'false');
               return;
             }
@@ -301,6 +330,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      pull-requests: write
     steps:
       - name: Validate Verification App secrets
         env:
@@ -363,6 +393,7 @@ jobs:
         run: node scripts/pipeline/evaluate-acceptance.mjs
 
       - name: Sign trusted-acceptance Check Run and update PR / Issue state
+        id: sign
         uses: actions/github-script@v7
         env:
           EVAL_OUT: ${{ runner.temp }}/eval-out
@@ -443,14 +474,7 @@ jobs:
                 issue_number: issueNumber,
                 labels: ['ai:in-review'],
               });
-
-              const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: prNumber });
-              if (pr.draft) {
-                await github.graphql(
-                  `mutation($id: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $id }) { pullRequest { isDraft } } }`,
-                  { id: pr.node_id },
-                );
-              }
+              core.setOutput('verdict_passed', 'true');
             } else {
               const { data: checkRuns } = await github.rest.checks.listForRef({
                 owner,
@@ -479,5 +503,30 @@ jobs:
                 labels: hitBudget ? ['ai:blocked', 'ai:retro'] : ['ai:rework'],
               });
 
+              core.setOutput('verdict_passed', 'false');
               core.setFailed(`AI acceptance failed: ${verdict.reasons.join(' | ')}`);
+            }
+
+      - name: Mark Draft PR Ready for Review
+        if: steps.sign.outputs.verdict_passed == 'true'
+        uses: actions/github-script@v7
+        env:
+          PR_NUMBER: ${{ needs.preflight.outputs.pr_number }}
+        with:
+          github-token: ${{ github.token }}
+          script: |
+            const { owner, repo } = context.repo;
+            const prNumber = Number(process.env.PR_NUMBER);
+            const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: prNumber });
+            if (!pr.draft) {
+              return;
+            }
+            try {
+              await github.graphql(
+                `mutation($id: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $id }) { pullRequest { isDraft } } }`,
+                { id: pr.node_id },
+              );
+              core.info(`Marked PR #${prNumber} ready for review.`);
+            } catch (error) {
+              core.warning(`Could not auto-mark PR #${prNumber} ready for review (trusted-acceptance already passed): ${error.message}`);
             }

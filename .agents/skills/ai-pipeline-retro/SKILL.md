@@ -15,8 +15,10 @@ Turn recurring failures and review feedback into durable engineering leverage wi
    - **First choice (Deterministic Tooling)**: Enforce via ESLint, TypeScript config, shared components, or Playwright helpers instead of prose rules.
    - **Second choice (Scoped Rules)**: Module-specific conventions go under `.agents/rules/<module>.md`.
    - **Last choice (Global Rules)**: Only repository-wide invariants go into `AGENTS.md`.
-4. **Guardrail & Ceiling Enforcement**:
+4. **Guardrail, Provenance & Ceiling Enforcement**:
    - **NEVER** propose weakening security boundaries, forbidden paths, read-only regression suites, or cloud acceptance criteria.
+   - **Cite Source on Every Rule**: Every newly added rule in `AGENTS.md` or `.agents/rules/` MUST end with its evidence reference (e.g., `(source: PR #12)` or `(source: Issue #15)`) so future pruning knows why it exists.
+   - **Before/After Sanity Check**: Before opening a rule or Skill revision PR, replay or compare the revised instructions against 1-2 historical failure cases (before vs. after) and record the comparison in the PR description to confirm real improvement without new side effects.
    - Keep `AGENTS.md` under **150 lines**. Apply **add-one-remove-one**: merge overlapping bullets or retire rules now enforced by tooling.
 5. **Codebase Hygiene Scan**:
    - Run `pnpm run deadcode` and inspect for duplicated utilities, obsolete fixtures, or bloated modules.
