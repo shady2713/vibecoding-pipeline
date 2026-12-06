@@ -23,7 +23,7 @@ Implement exactly one owner-authored GitHub work order (`#<ISSUE_ID>`) cleanly a
    - Add targeted Vitest unit tests under the allowed test directory and confirm 100% pass.
 3. **Live Web UI Self-Test Gate**:
    - Add `tests/e2e/specs/issue-<ISSUE_ID>.spec.ts` matching every acceptance case ID (`A1:`, `A2:`, ...) from the Issue contract.
-   - Use `attachCleanMonitor(page)` and `captureEvidence(page, '<CASE_ID>')` from `../helpers/acceptance` in every case.
+   - Use `attachCleanMonitor(page)` and `captureEvidence(page, '<CASE_ID>')` from `../helpers/acceptance` in every case, and **always place `captureEvidence(page, '<CASE_ID>')` inside a `finally { ... }` block** so Job 1 (`baseline`) still captures before-change screenshots when new-feature assertions fail on `main` as expected.
    - Run `pnpm run build && pnpm run e2e:all`. Confirm every case passes with zero console errors, zero uncaught page errors, and zero HTTP `>= 400` responses.
 4. **Pre-PR `git diff` Clean-Up Pass**:
    - Inspect `git diff` line-by-line: reuse existing utilities/components, remove superseded code/commented-out blocks/unnecessary abstractions/unrelated reformatting.
